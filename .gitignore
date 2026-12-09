@@ -3,3 +3,9 @@ __pycache__/
 log.txt
 *.pcapng
 .venv/
+*.key
+python-installer.exe
+clients.txt
+*.pcap
+wintun.dll
+.env

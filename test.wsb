@@ -1,0 +1,13 @@
+<Configuration>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\Users\101090629\Desktop\CSC-441 NW-COMM\Multi-Threaded-Message-Server-with-VPN</HostFolder>
+      <SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\project</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <Networking>Enable</Networking>
+  <LogonCommand>
+    <Command>cmd.exe /c C:\Users\WDAGUtilityAccount\Desktop\project\setup.cmd</Command>
+  </LogonCommand>
+</Configuration>

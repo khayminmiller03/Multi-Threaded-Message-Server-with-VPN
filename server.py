@@ -8,6 +8,7 @@ import logging
 import signal
 import sys
 import threading
+import ssl                     
 
 from common.protocol import (Connection, ConnectionClosed, FrameError,
                              ProtocolError, valid_username)
@@ -16,6 +17,8 @@ from common.protocol import (Connection, ConnectionClosed, FrameError,
 serverPort = 12000
 
 logFile = 'log.txt'
+certFile = 'server.crt'
+keyFile = 'server.key'
 
 # Shared table of connected users
 clients = {}
@@ -81,9 +84,23 @@ def login(conn):
 
 def handle_client(connectionSocket, addr):
     # Runs in its own thread, one per connected client
-    conn = Connection(connectionSocket)
+        #Tunnel Wrapper
+    try: 
+        connectionSocket.settimeout(10)
+        tlsSocket = tlsContext.wrap_socket(connectionSocket, server_side=True)
+        tlsSocket.settimeout(None)
+        logging.info("TLS established with %s:%d - %s, cipher %s", *addr,
+             tlsSocket.version(), tlsSocket.cipher()[0])
+    except (ssl.SSLError, OSError) as e:
+        logging.warning("TLS handshake failed from %s:%d: %s", *addr, e)
+        connectionSocket.close()
+        return
+    
+    conn = Connection(tlsSocket)
     username = None
     try:
+        logging.info("connection from %s:%d", *addr)
+
         username = login(conn)
         logging.info("%s logged in from %s:%d", username, *addr)
         # Tell everyone else that a new user joined
@@ -117,11 +134,18 @@ def handle_client(connectionSocket, addr):
                 break
             else:
                 conn.send_msg({"type": "error", "reason": f"unknown message type '{msgType}'"})
-
+    except Exception as e:                      # was: except (ssl.SSLError, OSError) as e:
+        logging.warning("TLS handshake failed from %s:%d: %r", *addr, e)
+        connectionSocket.close()
+        return
     except ConnectionClosed:
         pass
     except (FrameError, ProtocolError) as e:
         logging.warning("dropping %s: %s", username or addr, e)
+    except (FrameError, ProtocolError) as e:
+        logging.warning("dropping %s: %s", username or addr, e)
+    except OSError as e:
+        logging.warning("connection error with %s: %s", username or addr, e)
     finally:
         if username:
             unregister(username)
@@ -147,6 +171,10 @@ logging.basicConfig(
     handlers=[logging.StreamHandler(sys.stdout),
               logging.FileHandler(logFile, encoding="utf-8")],
 )
+
+tlsContext = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tlsContext.minimum_version = ssl.TLSVersion.TLSv1_2
+tlsContext.load_cert_chain(certFile, keyFile)
 
 serverSocket = socket(AF_INET, SOCK_STREAM)
 serverSocket.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)

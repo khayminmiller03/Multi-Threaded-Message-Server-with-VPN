@@ -9,6 +9,7 @@ import argparse
 import os
 import sys
 import threading
+import ssl
 
 from common.protocol import Connection, ConnectionClosed, FrameError, ProtocolError
 
@@ -63,6 +64,7 @@ parser = argparse.ArgumentParser(description="Chat client")
 parser.add_argument("--host", default=serverName)
 parser.add_argument("--port", type=int, default=serverPort)
 parser.add_argument("--username")
+parser.add_argument("--cafile", default="server.crt")
 args = parser.parse_args()
 serverName, serverPort = args.host, args.port
 
@@ -71,12 +73,21 @@ clientSocket = socket(AF_INET, SOCK_STREAM)
 
 # Initiate 3-way handshake
 # When successful, a TCP connection is established
-clientSocket.connect((serverName, serverPort))
+try:
+    context = ssl.create_default_context(cafile=args.cafile)
+    clientSocket = socket(AF_INET, SOCK_STREAM)
+    clientSocket.connect((serverName, serverPort))
+    clientSocket = context.wrap_socket(clientSocket, server_hostname=serverName)
+    print(f"* secure connection: {clientSocket.version()}, {clientSocket.cipher()[0]}")
+except (ssl.SSLError, OSError) as e:
+    print(f"* could not establish a secure connection: {e}")
+    sys.exit(1)
 conn = Connection(clientSocket)
 
 try:
     name = login(conn, args.username)
-except (ConnectionClosed, EOFError, KeyboardInterrupt):
+except (ConnectionClosed, EOFError, KeyboardInterrupt) as e:
+    print(f"* login failed: {type(e).__name__}: {e}")
     conn.close()
     sys.exit(0)
 print(f"Logged in as {name}. Type messages, /msg <user> <text> to DM, /quit or end to leave.")
@@ -110,9 +121,11 @@ try:
 
         # Send message
         conn.send_msg({"type": "chat", "text": sentence})
-except (EOFError, KeyboardInterrupt):
+except (ConnectionClosed, FrameError, ProtocolError, OSError):
     pass
 except ConnectionClosed:
     print("* disconnected from server")
+except OSError:
+    print("* connection lost")
 finally:
     conn.close()
